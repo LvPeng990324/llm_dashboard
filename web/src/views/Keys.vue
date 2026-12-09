@@ -63,8 +63,9 @@
       <a-form-item label="可请求次数（0 = 不限次数）">
         <a-input-number v-model:value="form.request_limit" :min="0" style="width: 100%" />
       </a-form-item>
-      <a-form-item label="过期时间（留空 = 永不过期）">
-        <a-input v-model:value="form.expires_at" placeholder="2026-12-31 或 2026-12-31 23:59:59" />
+      <a-form-item label="有效天数（0 = 永不过期）">
+        <a-input-number v-model:value="form.expires_in_days" :min="0" style="width: 100%" />
+        <div class="row-sub">签发后按当前时间加 {{ form.expires_in_days || 0 }} 天计算到期时刻。</div>
       </a-form-item>
       <a-form-item v-if="editing" label="启用状态">
         <a-switch v-model:checked="form.enabled" />
@@ -94,7 +95,7 @@ const editing = ref(false)
 const saving = ref(false)
 const createdOpen = ref(false)
 const createdKey = ref('')
-const form = reactive({ id: 0, name: '', request_limit: 1000, expires_at: '', enabled: true })
+const form = reactive({ id: 0, name: '', request_limit: 1000, expires_in_days: 0, enabled: true })
 
 function isDead(k) {
   return k.expired || !k.enabled || k.remaining === 0
@@ -123,17 +124,24 @@ async function load() {
 
 function openCreate() {
   editing.value = false
-  Object.assign(form, { id: 0, name: '', request_limit: 1000, expires_at: '', enabled: true })
+  Object.assign(form, { id: 0, name: '', request_limit: 1000, expires_in_days: 0, enabled: true })
   formOpen.value = true
 }
 
 function openEdit(k) {
   editing.value = true
+  // 编辑时把已有到期时刻换算回剩余天数（向上取整，含当天），
+  // 0 表示原本永不过期；保存时按新的天数重新计算。
+  let days = 0
+  if (k.expires_at) {
+    const ms = new Date(k.expires_at).getTime() - Date.now()
+    days = Math.max(1, Math.ceil(ms / 86400000))
+  }
   Object.assign(form, {
     id: k.id,
     name: k.name,
     request_limit: k.request_limit,
-    expires_at: k.expires_at ? k.expires_at.slice(0, 19).replace('T', ' ') : '',
+    expires_in_days: days,
     enabled: k.enabled,
   })
   formOpen.value = true
@@ -143,11 +151,12 @@ async function submit() {
   if (!form.name.trim()) { message.warning('请填写名称'); return }
   saving.value = true
   try {
+    const days = Math.max(0, form.expires_in_days || 0)
     if (editing.value) {
       await api('/keys/' + form.id, { method: 'PUT', body: {
         name: form.name.trim(),
         request_limit: form.request_limit || 0,
-        expires_at: form.expires_at || null,
+        expires_in_days: days,
         enabled: form.enabled,
       } })
       message.success('已保存')
@@ -155,7 +164,7 @@ async function submit() {
       const v = await api('/keys', { method: 'POST', body: {
         name: form.name.trim(),
         request_limit: form.request_limit || 0,
-        expires_at: form.expires_at || null,
+        expires_in_days: days,
       } })
       createdKey.value = v.key
       createdOpen.value = true

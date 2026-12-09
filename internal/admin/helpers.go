@@ -31,22 +31,38 @@ func toKeyView(k *store.APIKey) keyView {
 	}
 }
 
-// keyPayload 是创建 / 更新 key 的请求体。时间接受 RFC3339 或 "YYYY-MM-DD"。
+// keyPayload 是创建 / 更新 key 的请求体。
+// 过期时间用 ExpiresInDays（从当前时间起算的天数，0 = 永不过期）；
+// ExpiresAt 仍保留兼容旧调用方，两者都给时优先 ExpiresInDays。
 type keyPayload struct {
 	Name         string  `json:"name"`
 	RequestLimit int64   `json:"request_limit"`
+	ExpiresInDays *int64 `json:"expires_in_days"`
 	ExpiresAt    *string `json:"expires_at"`
 	Enabled      *bool   `json:"enabled"`
 }
 
-var errInvalidExpiresAt = &httpxError{"invalid expires_at, expect RFC3339 or YYYY-MM-DD"}
+var (
+	errInvalidExpiresAt   = &httpxError{"invalid expires_at, expect RFC3339 or YYYY-MM-DD"}
+	errInvalidExpiresDays = &httpxError{"expires_in_days must be >= 0"}
+)
 
 type httpxError struct{ msg string }
 
 func (e *httpxError) Error() string { return e.msg }
 
-// expiresTime 解析过期时间；空值表示永不过期。
+// expiresTime 计算过期时间；0 天 / 空值表示永不过期，负数为非法输入。
 func (p *keyPayload) expiresTime() (*time.Time, error) {
+	if p.ExpiresInDays != nil {
+		if *p.ExpiresInDays < 0 {
+			return nil, errInvalidExpiresDays
+		}
+		if *p.ExpiresInDays == 0 {
+			return nil, nil
+		}
+		t := time.Now().UTC().AddDate(0, 0, int(*p.ExpiresInDays))
+		return &t, nil
+	}
 	if p.ExpiresAt == nil || strings.TrimSpace(*p.ExpiresAt) == "" {
 		return nil, nil
 	}
