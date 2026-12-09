@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"path/filepath"
 	"testing"
 	"time"
@@ -140,6 +141,24 @@ func TestModelAlias(t *testing.T) {
 		if !want[m] {
 			t.Fatalf("unexpected model %q in %v", m, models)
 		}
+	}
+}
+
+// 管理端 /api/channels 直接序列化 ChannelModelEntry，前端按小写字段读取。
+func TestChannelModelEntryJSONKeys(t *testing.T) {
+	b, err := json.Marshal(ChannelModelEntry{Model: "deepseek-v4.1-flash", Alias: "deepseek-flash"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(b, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got["model"] != "deepseek-v4.1-flash" || got["alias"] != "deepseek-flash" {
+		t.Fatalf("unexpected model entry JSON: %s", b)
+	}
+	if _, ok := got["Model"]; ok {
+		t.Fatalf("uppercase key leaked into API: %s", b)
 	}
 }
 

@@ -116,8 +116,8 @@ func (s *Store) DeleteChannel(ctx context.Context, id int64) error {
 
 // ChannelModelEntry 是渠道下的一个模型条目：Model 为上游真实名，Alias 为对下游暴露的名（空 = 与上游同名）。
 type ChannelModelEntry struct {
-	Model string
-	Alias string
+	Model string `json:"model"`
+	Alias string `json:"alias"`
 }
 
 // ListChannelModels 返回渠道下已配置的模型条目列表。
