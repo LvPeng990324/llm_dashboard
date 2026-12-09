@@ -1,0 +1,409 @@
+:root {
+  --paper: #f5f4ee;
+  --card: #fcfbf7;
+  --ink: #1c2b24;
+  --muted: #77807a;
+  --rule: #ddd8c8;
+  --pine: #1f5c46;
+  --stamp: #b5341c;
+  --live: #2e6b54;
+  --serif: Georgia, "Songti SC", SimSun, serif;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: "PingFang SC", "MiSans", "HarmonyOS Sans SC", "Microsoft YaHei", system-ui, sans-serif;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+:focus-visible {
+  outline: 2px solid var(--stamp);
+  outline-offset: 2px;
+}
+
+a { color: var(--pine); cursor: pointer; text-decoration: none; }
+a:hover { text-decoration: underline; }
+a.danger { color: var(--stamp); }
+
+.num {
+  font-family: var(--serif);
+  font-variant-numeric: tabular-nums;
+}
+
+.mono {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 12px;
+}
+
+/* ============ 共用：顶栏 / 页面头 ============ */
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  padding: 0 32px;
+  height: 60px;
+  background: var(--card);
+  border-bottom: 1px solid var(--rule);
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+.wordmark {
+  font-weight: 600;
+  font-size: 15px;
+  letter-spacing: 0.5px;
+}
+.wordmark .num { font-size: 17px; margin-right: 2px; }
+
+.tabs { display: flex; gap: 4px; flex: 1; }
+.tabs button {
+  border: none;
+  background: none;
+  font: inherit;
+  color: var(--muted);
+  padding: 4px 10px;
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+}
+.tabs button.on {
+  color: var(--ink);
+  border-bottom-color: var(--pine);
+  font-weight: 600;
+}
+.tabs button:hover { color: var(--ink); }
+
+.quit {
+  border: 1px solid var(--rule);
+  background: none;
+  font: inherit;
+  color: var(--muted);
+  padding: 4px 14px;
+  border-radius: 3px;
+  cursor: pointer;
+}
+.quit:hover { color: var(--ink); border-color: var(--muted); }
+
+.page {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 40px 24px 80px;
+}
+
+.page-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 24px;
+  flex-wrap: wrap;
+}
+.page-head h1 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+}
+.page-head .lede {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* ============ 票券（API Key 行） ============ */
+.tickets { display: flex; flex-direction: column; gap: 14px; }
+
+.ticket {
+  display: flex;
+  align-items: stretch;
+  background: var(--card);
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+}
+
+.t-main {
+  flex: 1;
+  min-width: 0;
+  padding: 18px 22px 16px;
+}
+
+.t-title {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.t-name { font-weight: 600; font-size: 15px; }
+.t-key { color: var(--muted); }
+.t-key:hover { color: var(--pine); text-decoration: none; }
+
+.t-quota {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+.t-count {
+  font-size: 34px;
+  line-height: 1;
+  color: var(--ink);
+}
+.t-quota-label { color: var(--muted); font-size: 13px; }
+
+.meter {
+  flex-basis: 160px;
+  align-self: center;
+  height: 3px;
+  background: var(--rule);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.meter-used {
+  height: 100%;
+  background: var(--pine);
+  transition: width 0.3s ease;
+}
+
+.t-meta {
+  margin-top: 12px;
+  display: flex;
+  gap: 18px;
+  flex-wrap: wrap;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* 打孔撕票线 */
+.t-perf {
+  align-self: stretch;
+  width: 0;
+  border-left: 1.5px dashed #c9c3ac;
+  position: relative;
+}
+.t-perf::before,
+.t-perf::after {
+  content: "";
+  position: absolute;
+  left: -9px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+}
+.t-perf::before { top: -9px; }
+.t-perf::after { bottom: -9px; }
+
+/* 票根：状态 + 操作 */
+.t-stub {
+  width: 190px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.stamp {
+  display: inline-block;
+  align-self: flex-start;
+  color: var(--stamp);
+  border: 1.5px solid var(--stamp);
+  border-radius: 2px;
+  padding: 1px 8px;
+  font-size: 12px;
+  letter-spacing: 3px;
+  transform: rotate(-5deg);
+  font-weight: 600;
+}
+
+.live {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--live);
+  font-size: 13px;
+}
+.live i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--live);
+}
+
+.t-ops {
+  display: flex;
+  gap: 14px;
+  font-size: 13px;
+}
+
+/* 终态票面整体压暗，章更醒目 */
+.ticket.is-dead .t-main { opacity: 0.55; }
+.ticket.is-dead .meter-used { background: var(--muted); }
+
+/* ============ 空状态 ============ */
+.empty {
+  border: 1px dashed var(--rule);
+  border-radius: 3px;
+  padding: 56px 24px;
+  text-align: center;
+  color: var(--muted);
+}
+.empty p { margin: 0 0 16px; }
+
+/* ============ 登录 / 查询页 ============ */
+.center-wrap {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+.center-card {
+  width: 380px;
+  background: var(--card);
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  padding: 36px 34px 30px;
+}
+.center-card .logo { margin-bottom: 26px; }
+.center-card .logo h2 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+}
+.center-card .logo h2 .num { font-size: 21px; }
+.center-card .logo p {
+  margin: 4px  0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.center-card .ant-input-affix-wrapper,
+.center-card .ant-input { margin-bottom: 14px; }
+
+.inline-error {
+  color: var(--stamp);
+  font-size: 13px;
+  margin: 10px 0 0;
+}
+
+/* ============ 查询结果票 ============ */
+.ticket-result {
+  margin-top: 26px;
+  background: var(--card);
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  animation: arrive 0.28s ease-out;
+}
+@keyframes arrive {
+  from { opacity: 0; transform: translateY(10px); }
+}
+
+.tr-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 20px;
+  border-bottom: 1.5px dashed #c9c3ac;
+}
+.tr-name { font-weight: 600; }
+
+.tr-body { padding: 20px; }
+.tr-count {
+  font-size: 56px;
+  line-height: 1;
+  color: var(--ink);
+}
+.tr-count-label {
+  color: var(--muted);
+  font-size: 13px;
+  margin-top: 6px;
+}
+.tr-meter {
+  height: 3px;
+  background: var(--rule);
+  border-radius: 2px;
+  margin: 18px 0 14px;
+  overflow: hidden;
+}
+.tr-meter > div { height: 100%; background: var(--pine); }
+
+.tr-foot {
+  display: flex;
+  gap: 20px;
+  flex-wrap: wrap;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* ============ 渠道列表（安静的处理） ============ */
+.rows { display: flex; flex-direction: column; gap: 12px; }
+.row {
+  display: flex;
+  gap: 24px;
+  background: var(--card);
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  padding: 16px 20px;
+}
+.row-main { flex: 1; min-width: 0; }
+.row-title { font-weight: 600; display: flex; align-items: center; gap: 10px; }
+.row-sub { color: var(--muted); font-size: 12px; margin-top: 2px; word-break: break-all; }
+.row-models { margin-top: 10px; display: flex; gap: 6px; flex-wrap: wrap; }
+.chip {
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  padding: 0 8px;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 22px;
+}
+.row-side {
+  width: 220px;
+  border-left: 1px solid var(--rule);
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+}
+.row-kv { color: var(--muted); }
+.row-kv b { color: var(--ink); font-weight: 600; margin-left: 4px; }
+.row-side .t-ops { margin-top: auto; }
+
+/* ============ 响应式 ============ */
+/* 移动端顶栏：字标与 tab 不换行挤压 */
+@media (max-width: 720px) {
+  .topbar { padding: 0 14px; gap: 10px; }
+  .wordmark { font-size: 13px; white-space: nowrap; }
+  .tabs button { padding: 4px 6px; white-space: nowrap; }
+  .quit { padding: 3px 10px; }
+  .page { padding: 24px 14px 60px; }
+
+  .ticket { flex-direction: column; }
+  .t-perf {
+    width: auto;
+    align-self: auto;
+    border-left: none;
+    border-top: 1.5px dashed #c9c3ac;
+    margin: 0 14px;
+  }
+  .t-perf::before { top: -9px; left: -23px; }
+  .t-perf::after { display: none; }
+  .t-stub { width: auto; flex-direction: row; align-items: center; justify-content: space-between; padding: 14px 18px; }
+  .meter { flex-basis: 100%; }
+
+  .row { flex-direction: column; gap: 12px; }
+  .row-side { width: auto; border-left: none; padding-left: 0; border-top: 1px solid var(--rule); padding-top: 12px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ticket-result { animation: none; }
+  .meter-used { transition: none; }
+}

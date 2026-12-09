@@ -1,0 +1,16 @@
+# 二进制与本地数据
+/llmrelay
+/llmrelay.exe
+*.db
+*.db-shm
+*.db-wal
+.env
+
+# 构建目录
+web/dist/
+
+# WorkBuddy 工作区数据
+.workbuddy/
+
+# 前端依赖
+web/node_modules/
