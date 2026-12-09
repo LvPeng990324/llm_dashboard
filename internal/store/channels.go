@@ -113,35 +113,42 @@ func (s *Store) DeleteChannel(ctx context.Context, id int64) error {
 	return notFoundIfNoRows(res)
 }
 
-// ListChannelModels 返回渠道下已配置的模型名列表。
-func (s *Store) ListChannelModels(ctx context.Context, channelID int64) ([]string, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT model FROM channel_models WHERE channel_id = ? ORDER BY model`, channelID)
+// ChannelModelEntry 是渠道下的一个模型条目：Model 为上游真实名，Alias 为对下游暴露的名（空 = 与上游同名）。
+type ChannelModelEntry struct {
+	Model string
+	Alias string
+}
+
+// ListChannelModels 返回渠道下已配置的模型条目列表。
+func (s *Store) ListChannelModels(ctx context.Context, channelID int64) ([]ChannelModelEntry, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT model, model_alias FROM channel_models WHERE channel_id = ? ORDER BY model`, channelID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var list []string
+	var list []ChannelModelEntry
 	for rows.Next() {
-		var m string
-		if err := rows.Scan(&m); err != nil {
+		var e ChannelModelEntry
+		if err := rows.Scan(&e.Model, &e.Alias); err != nil {
 			return nil, err
 		}
-		list = append(list, m)
+		list = append(list, e)
 	}
 	return list, rows.Err()
 }
 
 // SetChannelModels 全量替换渠道的模型列表（空切片清空）。
-func (s *Store) SetChannelModels(ctx context.Context, channelID int64, models []string) error {
-	// 去重去空
+func (s *Store) SetChannelModels(ctx context.Context, channelID int64, models []ChannelModelEntry) error {
+	// 去重去空：同上游名只保留第一条
 	seen := map[string]bool{}
-	clean := make([]string, 0, len(models))
+	clean := make([]ChannelModelEntry, 0, len(models))
 	for _, m := range models {
-		m = strings.TrimSpace(m)
-		if m == "" || seen[m] {
+		m.Model = strings.TrimSpace(m.Model)
+		m.Alias = strings.TrimSpace(m.Alias)
+		if m.Model == "" || seen[m.Model] {
 			continue
 		}
-		seen[m] = true
+		seen[m.Model] = true
 		clean = append(clean, m)
 	}
 	return s.withTx(ctx, func(tx *sql.Tx) error {
@@ -149,7 +156,7 @@ func (s *Store) SetChannelModels(ctx context.Context, channelID int64, models []
 			return err
 		}
 		for _, m := range clean {
-			if _, err := tx.ExecContext(ctx, `INSERT INTO channel_models (channel_id, model) VALUES (?, ?)`, channelID, m); err != nil {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO channel_models (channel_id, model, model_alias) VALUES (?, ?, ?)`, channelID, m.Model, m.Alias); err != nil {
 				return err
 			}
 		}
@@ -164,17 +171,19 @@ type ChannelModel struct {
 	BaseURL     string
 	APIKey      string
 	Priority    int
-	Model       string
+	Model       string // 上游真实模型名
 }
 
-// SelectCandidates 按模型名挑选可用候选：渠道启用 + 模型精确匹配，按渠道优先级降序。
+// matchesModel 已内联进 SelectCandidates 的 SQL 条件。
+
+// SelectCandidates 按下游模型名挑选可用候选：渠道启用 + 别名或本名精确匹配，按渠道优先级降序。
 func (s *Store) SelectCandidates(ctx context.Context, model string) ([]ChannelModel, error) {
 	rows, err := s.db.QueryContext(ctx, `
 SELECT c.id, c.name, c.base_url, c.api_key, c.priority, cm.model
 FROM channel_models cm
 JOIN channels c ON c.id = cm.channel_id
-WHERE cm.model = ? AND c.enabled = 1
-ORDER BY c.priority DESC, c.id ASC`, model)
+WHERE (cm.model_alias = ? OR (cm.model_alias = '' AND cm.model = ?)) AND c.enabled = 1
+ORDER BY c.priority DESC, c.id ASC`, model, model)
 	if err != nil {
 		return nil, err
 	}
@@ -190,13 +199,15 @@ ORDER BY c.priority DESC, c.id ASC`, model)
 	return list, rows.Err()
 }
 
-// ListAllModels 返回去重后的全部模型名（渠道启用），供 /v1/models。
+// ListAllModels 返回去重后的全部下游可见模型名（渠道启用），供 /v1/models。
+// 有别名的条目只暴露别名，不再暴露上游本名。
 func (s *Store) ListAllModels(ctx context.Context) ([]string, error) {
 	rows, err := s.db.QueryContext(ctx, `
-SELECT DISTINCT cm.model FROM channel_models cm
+SELECT DISTINCT CASE WHEN cm.model_alias != '' THEN cm.model_alias ELSE cm.model END
+FROM channel_models cm
 JOIN channels c ON c.id = cm.channel_id
 WHERE c.enabled = 1
-ORDER BY cm.model`)
+ORDER BY 1`)
 	if err != nil {
 		return nil, err
 	}

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io/fs"
 	"net/http"
-	"strings"
 
 	"github.com/go-chi/chi/v5"
 )
@@ -45,16 +44,8 @@ func RegisterRoutes(r chi.Router) {
 	assets := http.FileServer(http.FS(distFS))
 	r.Get("/favicon.svg", assets.ServeHTTP)
 	r.Get("/assets/*", assets.ServeHTTP)
-	// 两个入口都指向同一个 SPA；由前端路由按 path 切换 /admin 与 /user-query
-	r.Get("/", serveIndex)
+	// 只有两个入口渲染 SPA；根路径与其余未命中的 GET 一律 404，
+	// 避免任意路径都 fallback 到查询页。
 	r.Get("/admin", serveIndex)
 	r.Get("/user-query", serveIndex)
-	// SPA fallback：其余未命中的 GET 返回 index.html（/api、/v1 由 chi 精确路由优先匹配）
-	r.Get("/*", func(w http.ResponseWriter, req *http.Request) {
-		if strings.HasPrefix(req.URL.Path, "/api") || strings.HasPrefix(req.URL.Path, "/v1") {
-			http.NotFound(w, req)
-			return
-		}
-		serveIndex(w, req)
-	})
 }

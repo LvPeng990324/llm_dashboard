@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS channels (
 CREATE TABLE IF NOT EXISTS channel_models (
   channel_id INTEGER NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
   model TEXT NOT NULL,
+  model_alias TEXT NOT NULL DEFAULT '',
   PRIMARY KEY (channel_id, model)
 );
 CREATE TABLE IF NOT EXISTS request_logs (
@@ -47,6 +48,32 @@ CREATE INDEX IF NOT EXISTS idx_logs_created ON request_logs(created_at DESC);
 `
 
 func migrate(db *sql.DB) error {
-	_, err := db.Exec(schema)
+	if _, err := db.Exec(schema); err != nil {
+		return err
+	}
+	// channel_models 后续新增的列，逐列幂等补齐
+	return ensureColumn(db, "channel_models", "model_alias",
+		"TEXT NOT NULL DEFAULT ''")
+}
+
+func ensureColumn(db *sql.DB, table, column, ddl string) error {
+	rows, err := db.Query(`SELECT name FROM pragma_table_info('` + table + `')`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return err
+		}
+		if name == column {
+			return nil
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	_, err = db.Exec(`ALTER TABLE ` + table + ` ADD COLUMN ` + column + ` ` + ddl)
 	return err
 }

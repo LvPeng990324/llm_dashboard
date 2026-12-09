@@ -287,6 +287,15 @@ a.danger { color: var(--stamp); }
 .center-card .ant-input-affix-wrapper,
 .center-card .ant-input { margin-bottom: 14px; }
 
+/* 查询框 + 按钮同行等高 */
+.query-box {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.query-box .ant-input { margin-bottom: 0; flex: 1; }
+.query-box .ant-btn { flex: none; }
+
 .inline-error {
   color: var(--stamp);
   font-size: 13px;

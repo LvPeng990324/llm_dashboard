@@ -123,13 +123,15 @@ func (e *Engine) refund(ctx context.Context, keyID int64) {
 }
 
 // run 依次尝试候选渠道：传输错误 / 429 / 5xx 降级下一候选，其余 4xx 原样透传。
+// 下游请求的模型名可能命中别名，发给上游前替换为候选的真实模型名。
 func (e *Engine) run(w http.ResponseWriter, r *http.Request, key *store.APIKey, model string, stream bool, raw []byte, candidates []store.ChannelModel) {
 	requestID := newRequestID()
 	var failures []string
 	for i, cand := range candidates {
 		start := time.Now()
+		body := replaceModel(raw, cand.Model)
 		res, err := e.prov.Do(r.Context(), cand.BaseURL, cand.APIKey, UpstreamRequest{
-			Method: http.MethodPost, Path: "/chat/completions", Body: raw, Stream: stream,
+			Method: http.MethodPost, Path: "/chat/completions", Body: body, Stream: stream,
 		})
 		if err != nil {
 			failures = append(failures, cand.ChannelName+": "+err.Error())
@@ -226,6 +228,24 @@ func parseModelAndStream(raw []byte) (string, bool) {
 		return "", false
 	}
 	return v.Model, v.Stream
+}
+
+// replaceModel 把请求体里的 model 字段替换为上游真实模型名，其余字段原样保留。
+// 解析失败时原样返回，让上游去报请求格式错误。
+func replaceModel(raw []byte, upstreamModel string) []byte {
+	var fields map[string]any
+	if json.Unmarshal(raw, &fields) != nil {
+		return raw
+	}
+	if cur, _ := fields["model"].(string); cur == upstreamModel {
+		return raw
+	}
+	fields["model"] = upstreamModel
+	out, err := json.Marshal(fields)
+	if err != nil {
+		return raw
+	}
+	return out
 }
 
 func itoa(n int) string {

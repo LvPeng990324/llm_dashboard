@@ -25,16 +25,27 @@ func (p *channelPayload) normalize() {
 	p.APIKey = strings.TrimSpace(p.APIKey)
 }
 
-// parseModels 把换行/逗号分隔的模型字符串拆成列表。
-func parseModels(s string) []string {
+// parseModels 把换行/逗号分隔的模型字符串拆成条目列表。
+// 每行支持「别名=上游名」语法（如 deepseek-flash=deepseek-v4.1-flash），
+// 等号左边是下游请求用的名字，右边是上游真实名；不带等号则两名相同。
+func parseModels(s string) []store.ChannelModelEntry {
 	s = strings.ReplaceAll(s, "\r", "")
 	parts := strings.FieldsFunc(s, func(r rune) bool { return r == '\n' || r == ',' })
-	out := make([]string, 0, len(parts))
+	out := make([]store.ChannelModelEntry, 0, len(parts))
 	for _, p := range parts {
 		p = strings.TrimSpace(p)
-		if p != "" {
-			out = append(out, p)
+		if p == "" {
+			continue
 		}
+		if alias, model, ok := strings.Cut(p, "="); ok {
+			alias, model = strings.TrimSpace(alias), strings.TrimSpace(model)
+			if alias == "" || model == "" {
+				continue // 残缺的映射行直接跳过
+			}
+			out = append(out, store.ChannelModelEntry{Model: model, Alias: alias})
+			continue
+		}
+		out = append(out, store.ChannelModelEntry{Model: p})
 	}
 	return out
 }
@@ -171,12 +182,12 @@ func (h channelAPI) setModels(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var p struct {
-		Models []string `json:"models"`
+		Models string `json:"models"` // 与 create/update 相同语法：每行「别名=上游名」或纯模型名
 	}
 	if !httpx.DecodeJSON(w, r, &p) {
 		return
 	}
-	if err := h.store.SetChannelModels(r.Context(), id, p.Models); err != nil {
+	if err := h.store.SetChannelModels(r.Context(), id, parseModels(p.Models)); err != nil {
 		httpx.InternalError(w, err)
 		return
 	}

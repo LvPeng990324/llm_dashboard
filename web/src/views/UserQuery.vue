@@ -5,14 +5,15 @@
         <h2><span class="num">1000</span> 次分发平台</h2>
         <p>输入 Key，看看还能用多少次。</p>
       </div>
-      <a-input-search
-        v-model:value="key"
-        placeholder="sk-…"
-        size="large"
-        enter-button="查询"
-        :loading="loading"
-        @search="query"
-      />
+      <div class="query-box">
+        <a-input
+          v-model:value="key"
+          placeholder="sk-…"
+          size="large"
+          @keyup.enter="query"
+        />
+        <a-button type="primary" size="large" :loading="loading" @click="query">查询</a-button>
+      </div>
 
       <!-- 查询结果：一张票 -->
       <div v-if="result" class="ticket-result">

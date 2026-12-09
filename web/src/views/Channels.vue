@@ -17,7 +17,9 @@
           </div>
           <div class="row-sub">{{ c.base_url }}</div>
           <div class="row-models">
-            <span v-for="m in c.models" :key="m" class="chip">{{ m }}</span>
+            <span v-for="m in c.models" :key="m.model" class="chip">
+              {{ m.alias || m.model }}<template v-if="m.alias"> → {{ m.model }}</template>
+            </span>
             <span v-if="!c.models || !c.models.length" class="row-sub">还没有配置模型</span>
           </div>
         </div>
@@ -51,8 +53,12 @@
         <a-form-item label="优先级（数字越大越优先）">
           <a-input-number v-model:value="form.priority" style="width: 100%" />
         </a-form-item>
-        <a-form-item label="模型列表（每行或逗号分隔一个）">
-          <a-textarea v-model:value="form.models" :rows="4" placeholder="gpt-4o&#10;claude-3.5-sonnet" />
+        <a-form-item label="模型列表（每行一个；需要改名时用「别名=上游名」）">
+          <a-textarea
+            v-model:value="form.models"
+            :rows="4"
+            placeholder="deepseek-flash=deepseek-v4.1-flash&#10;gpt-4o"
+          />
         </a-form-item>
         <a-form-item v-if="editing" label="启用状态">
           <a-switch v-model:checked="form.enabled" />
@@ -92,7 +98,7 @@ function openEdit(c) {
     base_url: c.base_url,
     api_key: '',
     priority: c.priority,
-    models: (c.models || []).join('\n'),
+    models: (c.models || []).map(m => m.alias ? `${m.alias}=${m.model}` : m.model).join('\n'),
     enabled: c.enabled,
   })
   formOpen.value = true
