@@ -130,6 +130,7 @@ func (e *Engine) run(w http.ResponseWriter, r *http.Request, key *store.APIKey, 
 	for i, cand := range candidates {
 		start := time.Now()
 		body := replaceModel(raw, cand.Model)
+		body = injectSystemPrompt(body, cand.SystemPrompt)
 		res, err := e.prov.Do(r.Context(), cand.BaseURL, cand.APIKey, UpstreamRequest{
 			Method: http.MethodPost, Path: "/chat/completions", Body: body, Stream: stream,
 		})
@@ -201,16 +202,16 @@ func (e *Engine) writeLog(ctx context.Context, requestID string, key *store.APIK
 		status = "success"
 	}
 	l := store.RequestLog{
-		RequestID: requestID,
-		KeyID:     &key.ID,
-		KeyName:   key.Name,
-		Model:     model,
-		Stream:    stream,
-		Status:    status,
+		RequestID:  requestID,
+		KeyID:      &key.ID,
+		KeyName:    key.Name,
+		Model:      model,
+		Stream:     stream,
+		Status:     status,
 		HTTPStatus: httpStatus,
-		Error:     errMsg,
-		LatencyMS: latency.Milliseconds(),
-		CreatedAt: time.Now().UTC(),
+		Error:      errMsg,
+		LatencyMS:  latency.Milliseconds(),
+		CreatedAt:  time.Now().UTC(),
 	}
 	if err := e.store.InsertRequestLog(lctx, l); err != nil {
 		// 日志落库失败不影响响应
@@ -246,6 +247,62 @@ func replaceModel(raw []byte, upstreamModel string) []byte {
 		return raw
 	}
 	return out
+}
+
+// injectSystemPrompt 把渠道配置的前置系统提示词注入请求体。
+// 请求已有 system 消息时前置到第一条 system 消息的内容里（原文保留）；
+// 没有 system 消息时在 messages 最前面插入一条。
+// prompt 为空、或请求体不是合法的 chat 请求时原样返回，交给上游报错。
+func injectSystemPrompt(raw []byte, prompt string) []byte {
+	if prompt == "" {
+		return raw
+	}
+	var fields map[string]any
+	if json.Unmarshal(raw, &fields) != nil {
+		return raw
+	}
+	msgs, ok := fields["messages"].([]any)
+	if !ok || len(msgs) == 0 {
+		return raw
+	}
+	for _, m := range msgs {
+		obj, ok := m.(map[string]any)
+		if !ok {
+			continue
+		}
+		if role, _ := obj["role"].(string); role != "system" {
+			continue
+		}
+		obj["content"] = prependContent(obj["content"], prompt)
+		out, err := json.Marshal(fields)
+		if err != nil {
+			return raw
+		}
+		return out
+	}
+	sys := map[string]any{"role": "system", "content": prompt}
+	fields["messages"] = append([]any{sys}, msgs...)
+	out, err := json.Marshal(fields)
+	if err != nil {
+		return raw
+	}
+	return out
+}
+
+// prependContent 把 prompt 放到原内容前面，兼容字符串与多模态 content 数组。
+func prependContent(content any, prompt string) any {
+	switch v := content.(type) {
+	case string:
+		if v == "" {
+			return prompt
+		}
+		return prompt + "\n" + v
+	case []any:
+		part := map[string]any{"type": "text", "text": prompt}
+		return append([]any{part}, v...)
+	default:
+		return prompt
+	}
 }
 
 func itoa(n int) string {

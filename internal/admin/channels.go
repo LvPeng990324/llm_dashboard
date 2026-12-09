@@ -11,18 +11,20 @@ import (
 
 // channelPayload 是创建 / 更新渠道的请求体。
 type channelPayload struct {
-	Name     string `json:"name"`
-	BaseURL  string `json:"base_url"`
-	APIKey   string `json:"api_key"`
-	Priority int    `json:"priority"`
-	Enabled  *bool  `json:"enabled"`
-	Models   string `json:"models"` // 换行或逗号分隔
+	Name         string `json:"name"`
+	BaseURL      string `json:"base_url"`
+	APIKey       string `json:"api_key"`
+	SystemPrompt string `json:"system_prompt"` // 前置系统提示词，空串表示清空
+	Priority     int    `json:"priority"`
+	Enabled      *bool  `json:"enabled"`
+	Models       string `json:"models"` // 换行或逗号分隔
 }
 
 func (p *channelPayload) normalize() {
 	p.Name = strings.TrimSpace(p.Name)
 	p.BaseURL = strings.TrimSpace(p.BaseURL)
 	p.APIKey = strings.TrimSpace(p.APIKey)
+	p.SystemPrompt = strings.TrimSpace(p.SystemPrompt)
 }
 
 // parseModels 把换行/逗号分隔的模型字符串拆成条目列表。
@@ -67,14 +69,15 @@ func (h channelAPI) list(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		out = append(out, map[string]any{
-			"id":         c.ID,
-			"name":       c.Name,
-			"base_url":   c.BaseURL,
-			"api_key":    c.APIKey, // 已打码
-			"priority":   c.Priority,
-			"enabled":    c.Enabled,
-			"models":     models,
-			"created_at": c.CreatedAt,
+			"id":            c.ID,
+			"name":          c.Name,
+			"base_url":      c.BaseURL,
+			"api_key":       c.APIKey, // 已打码
+			"system_prompt": c.SystemPrompt,
+			"priority":      c.Priority,
+			"enabled":       c.Enabled,
+			"models":        models,
+			"created_at":    c.CreatedAt,
 		})
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{"data": out})
@@ -95,7 +98,7 @@ func (h channelAPI) create(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "base_url must start with http:// or https://")
 		return
 	}
-	c, err := h.store.CreateChannel(r.Context(), p.Name, p.BaseURL, p.APIKey, p.Priority)
+	c, err := h.store.CreateChannel(r.Context(), p.Name, p.BaseURL, p.APIKey, p.SystemPrompt, p.Priority)
 	if err != nil {
 		httpx.InternalError(w, err)
 		return
@@ -139,6 +142,8 @@ func (h channelAPI) update(w http.ResponseWriter, r *http.Request) {
 	if p.APIKey != "" {
 		c.APIKey = p.APIKey
 	}
+	// 提示词允许显式置空以清除，因此不做「非空才覆盖」处理
+	c.SystemPrompt = p.SystemPrompt
 	c.Priority = p.Priority
 	if p.Enabled != nil {
 		c.Enabled = *p.Enabled

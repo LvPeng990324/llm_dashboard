@@ -10,23 +10,24 @@ import (
 
 // Channel 是一个上游渠道。
 type Channel struct {
-	ID        int64
-	Name      string
-	BaseURL   string
-	APIKey    string
-	Priority  int
-	Enabled   bool
-	CreatedAt time.Time
+	ID           int64
+	Name         string
+	BaseURL      string
+	APIKey       string
+	SystemPrompt string // 前置系统提示词，转发时注入到请求的系统消息最前面
+	Priority     int
+	Enabled      bool
+	CreatedAt    time.Time
 }
 
-var channelCols = "id, name, base_url, api_key, priority, enabled, created_at"
+var channelCols = "id, name, base_url, api_key, system_prompt, priority, enabled, created_at"
 
 func scanChannel(row interface{ Scan(...any) error }) (*Channel, error) {
 	var (
 		c  Channel
 		ct time.Time
 	)
-	if err := row.Scan(&c.ID, &c.Name, &c.BaseURL, &c.APIKey, &c.Priority, &c.Enabled, &ct); err != nil {
+	if err := row.Scan(&c.ID, &c.Name, &c.BaseURL, &c.APIKey, &c.SystemPrompt, &c.Priority, &c.Enabled, &ct); err != nil {
 		return nil, err
 	}
 	c.CreatedAt = ct.UTC()
@@ -42,9 +43,9 @@ func MaskKey(k string) string {
 }
 
 // CreateChannel 新建渠道。
-func (s *Store) CreateChannel(ctx context.Context, name, baseURL, apiKey string, priority int) (*Channel, error) {
-	res, err := s.db.ExecContext(ctx, `INSERT INTO channels (name, base_url, api_key, priority) VALUES (?, ?, ?, ?)`,
-		name, baseURL, apiKey, priority)
+func (s *Store) CreateChannel(ctx context.Context, name, baseURL, apiKey, systemPrompt string, priority int) (*Channel, error) {
+	res, err := s.db.ExecContext(ctx, `INSERT INTO channels (name, base_url, api_key, system_prompt, priority) VALUES (?, ?, ?, ?, ?)`,
+		name, baseURL, apiKey, systemPrompt, priority)
 	if err != nil {
 		return nil, err
 	}
@@ -96,8 +97,8 @@ func (s *Store) UpdateChannel(ctx context.Context, c *Channel) error {
 			return err
 		}
 	}
-	res, err := s.db.ExecContext(ctx, `UPDATE channels SET name=?, base_url=?, api_key=?, priority=?, enabled=? WHERE id=?`,
-		c.Name, c.BaseURL, apiKey, c.Priority, c.Enabled, c.ID)
+	res, err := s.db.ExecContext(ctx, `UPDATE channels SET name=?, base_url=?, api_key=?, system_prompt=?, priority=?, enabled=? WHERE id=?`,
+		c.Name, c.BaseURL, apiKey, c.SystemPrompt, c.Priority, c.Enabled, c.ID)
 	if err != nil {
 		return err
 	}
@@ -166,12 +167,13 @@ func (s *Store) SetChannelModels(ctx context.Context, channelID int64, models []
 
 // ChannelModel 是「渠道 + 模型」组合，转发时的候选单元。
 type ChannelModel struct {
-	ChannelID   int64
-	ChannelName string
-	BaseURL     string
-	APIKey      string
-	Priority    int
-	Model       string // 上游真实模型名
+	ChannelID    int64
+	ChannelName  string
+	BaseURL      string
+	APIKey       string
+	SystemPrompt string // 该渠道的前置系统提示词
+	Priority     int
+	Model        string // 上游真实模型名
 }
 
 // matchesModel 已内联进 SelectCandidates 的 SQL 条件。
@@ -179,7 +181,7 @@ type ChannelModel struct {
 // SelectCandidates 按下游模型名挑选可用候选：渠道启用 + 别名或本名精确匹配，按渠道优先级降序。
 func (s *Store) SelectCandidates(ctx context.Context, model string) ([]ChannelModel, error) {
 	rows, err := s.db.QueryContext(ctx, `
-SELECT c.id, c.name, c.base_url, c.api_key, c.priority, cm.model
+SELECT c.id, c.name, c.base_url, c.api_key, c.system_prompt, c.priority, cm.model
 FROM channel_models cm
 JOIN channels c ON c.id = cm.channel_id
 WHERE (cm.model_alias = ? OR (cm.model_alias = '' AND cm.model = ?)) AND c.enabled = 1
@@ -191,7 +193,7 @@ ORDER BY c.priority DESC, c.id ASC`, model, model)
 	var list []ChannelModel
 	for rows.Next() {
 		var m ChannelModel
-		if err := rows.Scan(&m.ChannelID, &m.ChannelName, &m.BaseURL, &m.APIKey, &m.Priority, &m.Model); err != nil {
+		if err := rows.Scan(&m.ChannelID, &m.ChannelName, &m.BaseURL, &m.APIKey, &m.SystemPrompt, &m.Priority, &m.Model); err != nil {
 			return nil, err
 		}
 		list = append(list, m)

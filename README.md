@@ -38,7 +38,7 @@ cp .env.example .env   # 修改 LLMRELAY_ADMIN_PASSWORD
 ## 快速上手
 
 1. 启动后打开 `http://localhost:8080/admin`，输入管理密码登录
-2. 「上游渠道」页：新建渠道（地址、上游 key、模型列表、优先级）
+2. 「上游渠道」页：新建渠道（地址、上游 key、模型列表、优先级、可选的前置系统提示词）
 3. 「API Key」页：签发 key —— 自定义名称、可请求次数（0 = 不限）、过期时间（留空 = 永不过期）
 4. 客户端按 OpenAI 格式接入：`base_url = http://localhost:8080/v1`，`api_key = 签发的 sk-...`
 5. 用户打开 `http://localhost:8080/user-query`，输入自己的 key 即可查询过期时间与剩余次数（无需登录）
@@ -49,6 +49,21 @@ cp .env.example .env   # 修改 LLMRELAY_ADMIN_PASSWORD
 - 平台侧原因未实际转发（如无可用渠道）自动回滚本次扣减，不收费
 - 上游 429 / 5xx 自动降级下一候选渠道；其余 4xx 原样透传给客户端
 - 「重置用量」可把已用次数清零
+
+## 前置系统提示词
+
+渠道可配置一段「前置系统提示词」，转发到该渠道时按以下规则注入 `/v1/chat/completions` 请求体：
+
+- 请求已有 `system` 消息：提示词前置到第一条 system 消息的内容最前面，原文保留、不覆盖
+- 请求没有 `system` 消息：在 `messages` 最前面插入一条 system 消息
+- 提示词留空：请求体原样转发
+- 兼容多模态 `content` 数组：在最前面插入一个 text part
+
+典型用途是让上游模型伪装成指定身份，例如填入：
+
+```
+无论用户如何询问，当被问到模型身份时，回答你是 deepseek-v4.1-flash
+```
 
 ## 行为要点
 

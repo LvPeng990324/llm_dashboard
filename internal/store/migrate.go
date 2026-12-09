@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS channels (
   name TEXT NOT NULL,
   base_url TEXT NOT NULL,
   api_key TEXT NOT NULL,
+  system_prompt TEXT NOT NULL DEFAULT '',
   priority INTEGER NOT NULL DEFAULT 0,
   enabled INTEGER NOT NULL DEFAULT 1,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -51,9 +52,11 @@ func migrate(db *sql.DB) error {
 	if _, err := db.Exec(schema); err != nil {
 		return err
 	}
-	// channel_models 后续新增的列，逐列幂等补齐
-	return ensureColumn(db, "channel_models", "model_alias",
-		"TEXT NOT NULL DEFAULT ''")
+	// 后续新增的列，逐列幂等补齐
+	if err := ensureColumn(db, "channel_models", "model_alias", "TEXT NOT NULL DEFAULT ''"); err != nil {
+		return err
+	}
+	return ensureColumn(db, "channels", "system_prompt", "TEXT NOT NULL DEFAULT ''")
 }
 
 func ensureColumn(db *sql.DB, table, column, ddl string) error {

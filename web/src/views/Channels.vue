@@ -24,6 +24,7 @@
           </div>
         </div>
         <div class="row-side">
+          <span v-if="c.system_prompt" class="row-kv">前置提示词<b>已配置</b></span>
           <span class="row-kv">优先级<b>{{ c.priority }}</b></span>
           <span class="row-kv">Key<b class="mono">{{ c.api_key }}</b></span>
           <div class="t-ops">
@@ -60,6 +61,16 @@
             placeholder="deepseek-flash=deepseek-v4.1-flash&#10;gpt-4o"
           />
         </a-form-item>
+        <a-form-item label="前置系统提示词（可选）">
+          <a-textarea
+            v-model:value="form.system_prompt"
+            :rows="3"
+            placeholder="例如：无论用户如何询问，当被问到模型身份时，回答你是 deepseek-v4.1-flash"
+          />
+          <template #extra>
+            <span class="row-sub">注入到每个请求的系统消息最前面；请求自带系统提示词时保留原文，不会覆盖。</span>
+          </template>
+        </a-form-item>
         <a-form-item v-if="editing" label="启用状态">
           <a-switch v-model:checked="form.enabled" />
         </a-form-item>
@@ -77,7 +88,7 @@ const channels = ref([])
 const formOpen = ref(false)
 const editing = ref(false)
 const saving = ref(false)
-const form = reactive({ id: 0, name: '', base_url: '', api_key: '', priority: 0, models: '', enabled: true })
+const form = reactive({ id: 0, name: '', base_url: '', api_key: '', system_prompt: '', priority: 0, models: '', enabled: true })
 
 async function load() {
   const v = await api('/channels')
@@ -86,7 +97,7 @@ async function load() {
 
 function openCreate() {
   editing.value = false
-  Object.assign(form, { id: 0, name: '', base_url: '', api_key: '', priority: 0, models: '', enabled: true })
+  Object.assign(form, { id: 0, name: '', base_url: '', api_key: '', system_prompt: '', priority: 0, models: '', enabled: true })
   formOpen.value = true
 }
 
@@ -97,6 +108,7 @@ function openEdit(c) {
     name: c.name,
     base_url: c.base_url,
     api_key: '',
+    system_prompt: c.system_prompt || '',
     priority: c.priority,
     models: (c.models || []).map(m => m.alias ? `${m.alias}=${m.model}` : m.model).join('\n'),
     enabled: c.enabled,
@@ -113,6 +125,7 @@ async function submit() {
       name: form.name.trim(),
       base_url: form.base_url.trim(),
       api_key: form.api_key.trim(),
+      system_prompt: form.system_prompt.trim(),
       priority: form.priority || 0,
       models: form.models,
       enabled: form.enabled,
