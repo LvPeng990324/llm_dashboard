@@ -21,3 +21,13 @@ export function fmtTime(v) {
   if (!v) return '-'
   return dayjs(v).format('YYYY-MM-DD HH:mm:ss')
 }
+
+// 把秒数说成人话：优先用能整除的最大单位（0 = 永不过期）。
+export function fmtDuration(seconds) {
+  const s = Number(seconds) || 0
+  if (s <= 0) return '永不过期'
+  if (s % 86400 === 0) return `${s / 86400} 天`
+  if (s % 3600 === 0) return `${s / 3600} 小时`
+  if (s % 60 === 0) return `${s / 60} 分钟`
+  return `${s} 秒`
+}

@@ -21,13 +21,15 @@
       <span class="wordmark"><span class="num">1000</span> 次分发平台</span>
       <nav class="tabs">
         <button :class="{ on: tab === 'keys' }" @click="tab = 'keys'">API Key</button>
+        <button :class="{ on: tab === 'templates' }" @click="tab = 'templates'">Key 模板</button>
         <button :class="{ on: tab === 'channels' }" @click="tab = 'channels'">上游渠道</button>
       </nav>
       <button class="quit" @click="logout">退出</button>
     </header>
 
     <main class="page">
-      <Keys v-if="tab === 'keys'" />
+      <Keys v-if="tab === 'keys'" @go-templates="tab = 'templates'" />
+      <KeyTemplates v-else-if="tab === 'templates'" />
       <Channels v-else />
     </main>
   </template>
@@ -38,6 +40,7 @@ import { defineAsyncComponent, onMounted, ref } from 'vue'
 import { api } from '../api'
 
 const Keys = defineAsyncComponent(() => import('./Keys.vue'))
+const KeyTemplates = defineAsyncComponent(() => import('./KeyTemplates.vue'))
 const Channels = defineAsyncComponent(() => import('./Channels.vue'))
 
 const authed = ref(false)

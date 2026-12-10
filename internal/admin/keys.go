@@ -25,22 +25,21 @@ func (h keyAPI) list(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, map[string]any{"data": out})
 }
 
-// create POST /api/keys
+// create POST /api/keys：按模板签发，name 选填。
 func (h keyAPI) create(w http.ResponseWriter, r *http.Request) {
-	var p keyPayload
+	var p keyCreatePayload
 	if !httpx.DecodeJSON(w, r, &p) {
 		return
 	}
-	if strings.TrimSpace(p.Name) == "" {
-		httpx.Error(w, http.StatusBadRequest, "name is required")
+	if p.TemplateID <= 0 {
+		httpx.Error(w, http.StatusBadRequest, "template_id is required")
 		return
 	}
-	expiresAt, err := p.expiresTime()
-	if err != nil {
-		httpx.Error(w, http.StatusBadRequest, err.Error())
+	k, err := h.store.CreateAPIKeyFromTemplate(r.Context(), p.TemplateID, strings.TrimSpace(p.Name))
+	if errors.Is(err, store.ErrNotFound) {
+		httpx.Error(w, http.StatusBadRequest, "key template not found")
 		return
 	}
-	k, err := h.store.CreateAPIKey(r.Context(), strings.TrimSpace(p.Name), p.RequestLimit, expiresAt)
 	if err != nil {
 		httpx.InternalError(w, err)
 		return
@@ -92,17 +91,11 @@ func (h keyAPI) update(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if p.Name != "" {
-		k.Name = p.Name
-	}
-	if p.RequestLimit > 0 {
-		k.RequestLimit = p.RequestLimit
-	}
 	enabled := k.Enabled
 	if p.Enabled != nil {
 		enabled = *p.Enabled
 	}
-	err = h.store.UpdateAPIKey(r.Context(), id, k.Name, k.RequestLimit, expiresAt, enabled)
+	err = h.store.UpdateAPIKey(r.Context(), id, strings.TrimSpace(p.Name), p.RequestLimit, expiresAt, enabled)
 	if err != nil {
 		httpx.InternalError(w, err)
 		return

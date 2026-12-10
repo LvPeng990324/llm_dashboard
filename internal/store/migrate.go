@@ -16,6 +16,13 @@ CREATE TABLE IF NOT EXISTS api_keys (
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_keys_created ON api_keys(created_at DESC);
+CREATE TABLE IF NOT EXISTS key_templates (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  request_limit INTEGER NOT NULL DEFAULT 0,
+  ttl_seconds INTEGER NOT NULL DEFAULT 0,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 CREATE TABLE IF NOT EXISTS channels (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   name TEXT NOT NULL,
@@ -56,27 +63,43 @@ func migrate(db *sql.DB) error {
 	if err := ensureColumn(db, "channel_models", "model_alias", "TEXT NOT NULL DEFAULT ''"); err != nil {
 		return err
 	}
-	return ensureColumn(db, "channels", "system_prompt", "TEXT NOT NULL DEFAULT ''")
+	if err := ensureColumn(db, "channels", "system_prompt", "TEXT NOT NULL DEFAULT ''"); err != nil {
+		return err
+	}
+	// 模板有效期从「天」改为「秒」：旧表若还是 expires_in_days，补列并按 1 天 = 86400 秒换算一次。
+	if err := ensureColumn(db, "key_templates", "ttl_seconds", "INTEGER NOT NULL DEFAULT 0"); err != nil {
+		return err
+	}
+	if hasColumn(db, "key_templates", "expires_in_days") {
+		_, err := db.Exec(`UPDATE key_templates SET ttl_seconds = expires_in_days * 86400 WHERE ttl_seconds = 0`)
+		return err
+	}
+	return nil
 }
 
-func ensureColumn(db *sql.DB, table, column, ddl string) error {
+// hasColumn 报告 table 是否已有 column；表不存在返回 false。
+func hasColumn(db *sql.DB, table, column string) bool {
 	rows, err := db.Query(`SELECT name FROM pragma_table_info('` + table + `')`)
 	if err != nil {
-		return err
+		return false
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var name string
 		if err := rows.Scan(&name); err != nil {
-			return err
+			return false
 		}
 		if name == column {
-			return nil
+			return true
 		}
 	}
-	if err := rows.Err(); err != nil {
-		return err
+	return false
+}
+
+func ensureColumn(db *sql.DB, table, column, ddl string) error {
+	if hasColumn(db, table, column) {
+		return nil
 	}
-	_, err = db.Exec(`ALTER TABLE ` + table + ` ADD COLUMN ` + column + ` ` + ddl)
+	_, err := db.Exec(`ALTER TABLE ` + table + ` ADD COLUMN ` + column + ` ` + ddl)
 	return err
 }

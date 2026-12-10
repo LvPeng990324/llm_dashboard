@@ -9,16 +9,18 @@ import (
 
 // Handler 是管理端路由的组合根。
 type Handler struct {
-	auth     authAPI
-	keys     keyAPI
-	channels channelAPI
+	auth      authAPI
+	keys      keyAPI
+	templates keyTemplateAPI
+	channels  channelAPI
 }
 
 func New(st *store.Store, ss *auth.SessionStore, adminPassword string) *Handler {
 	return &Handler{
-		auth:     authAPI{sessions: ss, adminPassword: adminPassword},
-		keys:     keyAPI{store: st},
-		channels: channelAPI{store: st},
+		auth:      authAPI{sessions: ss, adminPassword: adminPassword},
+		keys:      keyAPI{store: st},
+		templates: keyTemplateAPI{store: st},
+		channels:  channelAPI{store: st},
 	}
 }
 
@@ -40,6 +42,12 @@ func (h *Handler) RegisterRoutes(r chi.Router) {
 				r.Put("/{id}", h.keys.update)
 				r.Delete("/{id}", h.keys.delete)
 				r.Post("/{id}/reset-usage", h.keys.resetUsage)
+			})
+			r.Route("/key-templates", func(r chi.Router) {
+				r.Get("/", h.templates.list)
+				r.Post("/", h.templates.create)
+				r.Put("/{id}", h.templates.update)
+				r.Delete("/{id}", h.templates.delete)
 			})
 			r.Route("/channels", func(r chi.Router) {
 				r.Get("/", h.channels.list)

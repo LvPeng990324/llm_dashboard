@@ -18,7 +18,7 @@
       <!-- 查询结果：一张票 -->
       <div v-if="result" class="ticket-result">
         <div class="tr-head">
-          <span class="tr-name">{{ result.name }}</span>
+          <span class="tr-name">{{ result.name || '未命名' }}</span>
           <span v-if="!result.enabled" class="stamp">停用</span>
           <span v-else-if="result.expired" class="stamp">过期</span>
           <span v-else-if="result.remaining === 0" class="stamp">用尽</span>

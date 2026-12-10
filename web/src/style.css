@@ -138,6 +138,7 @@ a.danger { color: var(--stamp); }
   flex-wrap: wrap;
 }
 .t-name { font-weight: 600; font-size: 15px; }
+.t-name.is-blank { color: var(--muted); font-weight: 400; }
 .t-key { color: var(--muted); }
 .t-key:hover { color: var(--pine); text-decoration: none; }
 
@@ -385,6 +386,11 @@ a.danger { color: var(--stamp); }
 .row-kv { color: var(--muted); }
 .row-kv b { color: var(--ink); font-weight: 600; margin-left: 4px; }
 .row-side .t-ops { margin-top: auto; }
+
+/* ============ 时长输入（数字 + 单位） ============ */
+.duration { display: flex; gap: 8px; }
+.duration .duration-amount { flex: 1; min-width: 0; }
+.duration .duration-unit { width: 96px; flex: none; }
 
 /* ============ 响应式 ============ */
 /* 移动端顶栏：字标与 tab 不换行挤压 */

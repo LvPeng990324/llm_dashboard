@@ -3,7 +3,6 @@ package admin
 import (
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"llmrelay/internal/store"
@@ -31,49 +30,60 @@ func toKeyView(k *store.APIKey) keyView {
 	}
 }
 
-// keyPayload 是创建 / 更新 key 的请求体。
-// 过期时间用 ExpiresInDays（从当前时间起算的天数，0 = 永不过期）；
-// ExpiresAt 仍保留兼容旧调用方，两者都给时优先 ExpiresInDays。
+// keyPayload 是编辑 key 的请求体：有效期按秒给出（前端用「数字 + 分钟/小时/天」换算），
+// 保存时按当前时间重算到期时刻。
 type keyPayload struct {
-	Name         string  `json:"name"`
-	RequestLimit int64   `json:"request_limit"`
-	ExpiresInDays *int64 `json:"expires_in_days"`
-	ExpiresAt    *string `json:"expires_at"`
-	Enabled      *bool   `json:"enabled"`
+	Name         string `json:"name"`
+	RequestLimit int64  `json:"request_limit"`
+	TTLSeconds   int64  `json:"ttl_seconds"`
+	Enabled      *bool  `json:"enabled"`
 }
 
-var (
-	errInvalidExpiresAt   = &httpxError{"invalid expires_at, expect RFC3339 or YYYY-MM-DD"}
-	errInvalidExpiresDays = &httpxError{"expires_in_days must be >= 0"}
-)
+// keyCreatePayload 是签发 key 的请求体：只选模板，name 选填（备注，可为空且允许重复）。
+type keyCreatePayload struct {
+	TemplateID int64  `json:"template_id"`
+	Name       string `json:"name"`
+}
+
+var errInvalidTTL = &httpxError{"ttl_seconds must be >= 0"}
 
 type httpxError struct{ msg string }
 
 func (e *httpxError) Error() string { return e.msg }
 
-// expiresTime 计算过期时间；0 天 / 空值表示永不过期，负数为非法输入。
+// expiresTime 计算过期时间；0 秒表示永不过期，负数为非法输入。
 func (p *keyPayload) expiresTime() (*time.Time, error) {
-	if p.ExpiresInDays != nil {
-		if *p.ExpiresInDays < 0 {
-			return nil, errInvalidExpiresDays
-		}
-		if *p.ExpiresInDays == 0 {
-			return nil, nil
-		}
-		t := time.Now().UTC().AddDate(0, 0, int(*p.ExpiresInDays))
-		return &t, nil
+	if p.TTLSeconds < 0 {
+		return nil, errInvalidTTL
 	}
-	if p.ExpiresAt == nil || strings.TrimSpace(*p.ExpiresAt) == "" {
+	if p.TTLSeconds == 0 {
 		return nil, nil
 	}
-	s := strings.TrimSpace(*p.ExpiresAt)
-	for _, layout := range []string{time.RFC3339, "2006-01-02 15:04:05", "2006-01-02"} {
-		if t, err := time.ParseInLocation(layout, s, time.Local); err == nil {
-			u := t.UTC()
-			return &u, nil
-		}
+	t := time.Now().UTC().Add(time.Duration(p.TTLSeconds) * time.Second)
+	return &t, nil
+}
+
+// keyTemplateView 是模板的展示结构。
+type keyTemplateView struct {
+	ID           int64     `json:"id"`
+	Name         string    `json:"name"`
+	RequestLimit int64     `json:"request_limit"`
+	TTLSeconds   int64     `json:"ttl_seconds"`
+	CreatedAt    time.Time `json:"created_at"`
+}
+
+func toKeyTemplateView(t *store.KeyTemplate) keyTemplateView {
+	return keyTemplateView{
+		ID: t.ID, Name: t.Name, RequestLimit: t.RequestLimit,
+		TTLSeconds: t.TTLSeconds, CreatedAt: t.CreatedAt,
 	}
-	return nil, errInvalidExpiresAt
+}
+
+// keyTemplatePayload 是新建 / 编辑模板的请求体。
+type keyTemplatePayload struct {
+	Name         string `json:"name"`
+	RequestLimit int64  `json:"request_limit"`
+	TTLSeconds   int64  `json:"ttl_seconds"`
 }
 
 // parseID 从 URL 路径参数取 id。

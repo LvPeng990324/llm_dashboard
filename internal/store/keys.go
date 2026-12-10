@@ -70,7 +70,7 @@ func scanAPIKey(row interface{ Scan(...any) error }) (*APIKey, error) {
 	return &k, nil
 }
 
-// CreateAPIKey 签发一个新 key；expiresAt 可为 nil（永不过期）。
+// CreateAPIKey 签发一个新 key；expiresAt 可为 nil（永不过期），name 可为空（仅备注）。
 func (s *Store) CreateAPIKey(ctx context.Context, name string, requestLimit int64, expiresAt *time.Time) (*APIKey, error) {
 	if requestLimit < 0 {
 		return nil, fmt.Errorf("request_limit must be >= 0")
@@ -100,6 +100,22 @@ func (s *Store) CreateAPIKey(ctx context.Context, name string, requestLimit int6
 		return nil, fmt.Errorf("generate unique key: exhausted retries")
 	}
 	return s.FindAPIKeyByValue(ctx, key)
+}
+
+// CreateAPIKeyFromTemplate 按模板参数签发 key：次数与有效期取自模板，
+// 有效期从签发时刻起算（TTLSeconds = 0 表示永不过期）。模板不存在返回 ErrNotFound。
+// name 仅作备注（可为空，允许重复）。
+func (s *Store) CreateAPIKeyFromTemplate(ctx context.Context, templateID int64, name string) (*APIKey, error) {
+	t, err := s.GetKeyTemplate(ctx, templateID)
+	if err != nil {
+		return nil, err
+	}
+	var expiresAt *time.Time
+	if t.TTLSeconds > 0 {
+		e := time.Now().UTC().Add(time.Duration(t.TTLSeconds) * time.Second)
+		expiresAt = &e
+	}
+	return s.CreateAPIKey(ctx, name, t.RequestLimit, expiresAt)
 }
 
 // FindAPIKeyByValue 按明文 key 查询；未找到返回 ErrNotFound。

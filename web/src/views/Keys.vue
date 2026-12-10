@@ -12,7 +12,7 @@
       <article v-for="k in keys" :key="k.id" class="ticket" :class="{ 'is-dead': isDead(k) }">
         <div class="t-main">
           <div class="t-title">
-            <span class="t-name">{{ k.name }}</span>
+            <span class="t-name" :class="{ 'is-blank': !k.name }">{{ k.name || '未命名' }}</span>
             <a class="t-key mono" title="点击复制完整 Key" @click="copy(k.key)">{{ maskKey(k.key) }}</a>
           </div>
 
@@ -54,20 +54,50 @@
     </div>
   </div>
 
-  <!-- 签发 / 编辑弹窗 -->
-  <a-modal v-model:open="formOpen" :title="editing ? '编辑 API Key' : '签发 API Key'" :width="520" @ok="submit" :confirm-loading="saving">
+  <!-- 签发：只选模板，名称选填 -->
+  <a-modal
+    v-model:open="createOpen"
+    title="签发 API Key"
+    :width="520"
+    :ok-button-props="{ disabled: !templates.length }"
+    :confirm-loading="saving"
+    @ok="submitCreate"
+  >
+    <a-form v-if="templates.length" layout="vertical">
+      <a-form-item label="Key 模板" required>
+        <a-select
+          v-model:value="createForm.template_id"
+          :options="templateOptions"
+          placeholder="选择已配置好的 Key 模板"
+        />
+        <div class="row-sub">{{ previewText }}</div>
+      </a-form-item>
+      <a-form-item label="名称（选填，备注签发给谁）">
+        <a-input v-model:value="createForm.name" placeholder="例如：张三-日卡；可留空、可重复" />
+      </a-form-item>
+    </a-form>
+    <template v-else>
+      <p style="margin-top: 0">还没有 Key 模板，先建一个模板再来签发。</p>
+      <div class="t-ops">
+        <a @click="goTemplates">去配置模板</a>
+      </div>
+    </template>
+  </a-modal>
+
+  <!-- 编辑：改名称 / 次数 / 天数 / 启停 -->
+  <a-modal v-model:open="formOpen" title="编辑 API Key" :width="520" :confirm-loading="saving" @ok="submitEdit">
     <a-form layout="vertical">
-      <a-form-item label="名称（备注，如：日卡-1000次）" required>
-        <a-input v-model:value="form.name" placeholder="例如：日卡-1000次" />
+      <a-form-item label="名称（选填，备注）">
+        <a-input v-model:value="form.name" placeholder="例如：张三-日卡；可留空、可重复" />
       </a-form-item>
       <a-form-item label="可请求次数（0 = 不限次数）">
         <a-input-number v-model:value="form.request_limit" :min="0" style="width: 100%" />
       </a-form-item>
-      <a-form-item label="有效天数（0 = 永不过期）">
-        <a-input-number v-model:value="form.expires_in_days" :min="0" style="width: 100%" />
-        <div class="row-sub">签发后按当前时间加 {{ form.expires_in_days || 0 }} 天计算到期时刻。</div>
+      <a-form-item label="有效期（0 = 永不过期）">
+        <DurationInput v-model="form.ttl_seconds" />
+        <div class="row-sub">{{ ttlHint }}</div>
       </a-form-item>
-      <a-form-item v-if="editing" label="启用状态">
+      <a-form-item label="启用状态">
         <a-switch v-model:checked="form.enabled" />
       </a-form-item>
     </a-form>
@@ -85,17 +115,47 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { message, Modal } from 'ant-design-vue'
-import { api, fmtTime } from '../api'
+import { api, fmtDuration, fmtTime } from '../api'
+import DurationInput from '../components/DurationInput.vue'
+
+const emit = defineEmits(['go-templates'])
 
 const keys = ref([])
+const templates = ref([])
+const createOpen = ref(false)
 const formOpen = ref(false)
-const editing = ref(false)
 const saving = ref(false)
 const createdOpen = ref(false)
 const createdKey = ref('')
-const form = reactive({ id: 0, name: '', request_limit: 1000, expires_in_days: 0, enabled: true })
+
+const createForm = reactive({ template_id: undefined, name: '' })
+const form = reactive({ id: 0, name: '', request_limit: 1000, ttl_seconds: 0, enabled: true })
+
+const templateOptions = computed(() =>
+  templates.value.map(t => ({ value: t.id, label: `${t.name}（${templateQuota(t)}）` })),
+)
+
+const selectedTemplate = computed(() => templates.value.find(t => t.id === createForm.template_id))
+
+const previewText = computed(() => {
+  const t = selectedTemplate.value
+  if (!t) return '模板决定这张票的次数与期限。'
+  return `签发后：${templateQuota(t)}。`
+})
+
+const ttlHint = computed(() =>
+  form.ttl_seconds > 0
+    ? `保存后按当前时间加 ${fmtDuration(form.ttl_seconds)} 重新计算到期时刻。`
+    : '填 0 表示永不过期。',
+)
+
+function templateQuota(t) {
+  const count = t.request_limit > 0 ? `${t.request_limit} 次` : '不限次数'
+  const ttl = t.ttl_seconds > 0 ? `${fmtDuration(t.ttl_seconds)}后到期` : '永不过期'
+  return `${count} · ${ttl}`
+}
 
 function isDead(k) {
   return k.expired || !k.enabled || k.remaining === 0
@@ -118,57 +178,69 @@ function usedPct(k) {
 }
 
 async function load() {
-  const v = await api('/keys')
-  keys.value = v.data
+  const [kv, tv] = await Promise.all([api('/keys'), api('/key-templates')])
+  keys.value = kv.data
+  templates.value = tv.data || []
 }
 
 function openCreate() {
-  editing.value = false
-  Object.assign(form, { id: 0, name: '', request_limit: 1000, expires_in_days: 0, enabled: true })
-  formOpen.value = true
+  createForm.template_id = templates.value.length ? templates.value[0].id : undefined
+  createForm.name = ''
+  createOpen.value = true
+}
+
+function goTemplates() {
+  createOpen.value = false
+  emit('go-templates')
 }
 
 function openEdit(k) {
-  editing.value = true
-  // 编辑时把已有到期时刻换算回剩余天数（向上取整，含当天），
-  // 0 表示原本永不过期；保存时按新的天数重新计算。
-  let days = 0
+  // 编辑时把已有到期时刻换算回剩余时长（秒），0 表示原本永不过期；
+  // 已过期或不足 1 分钟的按 1 分钟算，避免一保存就立刻过期。
+  let ttl = 0
   if (k.expires_at) {
     const ms = new Date(k.expires_at).getTime() - Date.now()
-    days = Math.max(1, Math.ceil(ms / 86400000))
+    ttl = Math.max(60, Math.ceil(ms / 1000))
   }
   Object.assign(form, {
     id: k.id,
     name: k.name,
     request_limit: k.request_limit,
-    expires_in_days: days,
+    ttl_seconds: ttl,
     enabled: k.enabled,
   })
   formOpen.value = true
 }
 
-async function submit() {
-  if (!form.name.trim()) { message.warning('请填写名称'); return }
+async function submitCreate() {
+  if (!createForm.template_id) { message.warning('请选择一个 Key 模板'); return }
   saving.value = true
   try {
-    const days = Math.max(0, form.expires_in_days || 0)
-    if (editing.value) {
-      await api('/keys/' + form.id, { method: 'PUT', body: {
-        name: form.name.trim(),
-        request_limit: form.request_limit || 0,
-        expires_in_days: days,
-        enabled: form.enabled,
-      } })
-      message.success('已保存')
-    } else {
-      const v = await api('/keys', { method: 'POST', body: {
-        name: form.name.trim(),
-        request_limit: form.request_limit || 0,
-        expires_in_days: days,
-      } })
-      createdKey.value = v.key
-      createdOpen.value = true
-    }
+    const v = await api('/keys', { method: 'POST', body: {
+      template_id: createForm.template_id,
+      name: createForm.name.trim(),
+    } })
+    createdKey.value = v.key
+    createdOpen.value = true
+    createOpen.value = false
+    await load()
+  } catch (e) {
+    message.error(e.message)
+  } finally {
+    saving.value = false
+  }
+}
+
+async function submitEdit() {
+  saving.value = true
+  try {
+    await api('/keys/' + form.id, { method: 'PUT', body: {
+      name: form.name.trim(),
+      request_limit: form.request_limit || 0,
+      ttl_seconds: form.ttl_seconds || 0,
+      enabled: form.enabled,
+    } })
+    message.success('已保存')
     formOpen.value = false
     await load()
   } catch (e) {
@@ -180,7 +252,7 @@ async function submit() {
 
 function resetUsage(k) {
   Modal.confirm({
-    title: `把「${k.name}」的已用次数清零？`,
+    title: `把「${k.name || '未命名'}」的已用次数清零？`,
     onOk: async () => {
       await api('/keys/' + k.id + '/reset-usage', { method: 'POST' })
       message.success('已重置')
@@ -191,7 +263,7 @@ function resetUsage(k) {
 
 function del(k) {
   Modal.confirm({
-    title: `删除「${k.name}」？使用它的客户端会立即失效。`,
+    title: `删除「${k.name || '未命名'}」？使用它的客户端会立即失效。`,
     okText: '删除',
     okButtonProps: { danger: true },
     onOk: async () => {
